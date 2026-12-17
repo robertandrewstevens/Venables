@@ -1,0 +1,368 @@
+\documentclass{seminar}
+
+\usepackage{Sweave}
+\usepackage{SweaveExtra}
+\usepackage{Rlogo}
+\usepackage{Rcolors}
+
+\usepackage{SeminarExtra}
+\usepackage{op}
+
+\title{\huge \Rlogo Workshop\\[1cm]
+\Huge \red{Session 1: Preliminaries}}
+
+\author{Bill Venables, CSIRO, Australia}
+\date{{\color{red}\Large {\it UseR! 2012}}\\
+      Nashville\\
+      11 June, 2012}
+
+\SweaveOpts{prefix.string=Fig/01,keep.source=TRUE}
+\SweaveOpts{strip.white=all,png=TRUE,pdf=FALSE,eps=FALSE}
+
+\usepackage{natbib}
+\bibliographystyle{chicago}
+
+\begin{document}
+
+\setkeys{Gin}{height=0.9\textheight,keepaspectratio=TRUE}
+
+
+\begin{slide}
+\slidepagestyle{empty}
+
+
+  {\color{darkgreen}\maketitle}
+\end{slide}
+
+\begin{slide}
+\slidepagestyle{plain}
+\setcounter{slide}{1}
+
+@
+<<c0,echo=FALSE>>=
+suppressPackageStartupMessages(require(SOAR))
+options(width=75)
+graphics.off()
+pdf(file="Fig/01_All.pdf", onefile=TRUE)
+if(length(ls() > 0)) Store(ls())
+options(continue="  ",
+        SweaveHooks = list(fig = function() par(las = 1,
+        family = "mono")))
+## Sys.setenv(R_LOCAL_CACHE=".R_Store")
+Attach()
+@ %def
+
+
+
+\tableofcontents
+
+\newslide
+
+\section{Some preliminaries: useful protocols and gratuitous advice}
+\label{sec:some-prel-usef}
+
+
+\subsection{Use the file system}
+\label{sec:use-file-system}
+
+In working with \R, \emph{use the file system}.  A good protocol is
+\begin{itemize}
+\item For each new project, set up a \emph{working directory} which
+  will contain all the files needed for that project in one place.
+\item The working directory may contain sub-directories for natural
+  entities such as \rfile{Data}, \rfile{Fig}, \rfile{Archive},
+  \rfile{Scripts}, \rfile{Code}, \&c
+\item It is better to start \R \emph{in} the working directory
+  rather than start elsewhere use the GUI or \rcode{setwd()} to go
+  there.
+\item Use the \rfile{SOAR} package (next slide) to keep objects
+  available from one session to the next, and discard others.  Keep it
+  clean,
+\end{itemize}
+
+\newslide
+
+\subsection{The \rfile{SOAR} package}
+\label{sec:temp-less-temp}
+
+\begin{itemize}
+\item Use for keeping objects from one session to the next.
+  Especially useful for \emph{large} objects, or objects requiring a
+  lot of time to generate.
+\item Keeps \rfile{.RData} files of stores objects in a sub-directory
+  of the working directory, \verb|./.R_Cache|.
+\item \rcode{Store(...)}: place objects in cache, removing from
+  memory, but still visible as \emph{promises},
+\item \rcode{Objects()} (or \rcode{Ls()}): list cache contents,
+\item \rcode{Attach()}: place the cache on the search path as promises
+\item \rcode{Remove(...)}: delete objects from the cache, permanently.
+\end{itemize}
+An additions function, \rcode{Search()}, gives and enhanced view of
+the current search path.
+
+\newslide
+
+\subsection{Keep related objects together}
+\label{sec:rule-1:-keep}
+
+Bad:
+<<c01>>=
+rm(list = ls())
+library(SOAR)
+set.seed(1234)
+x <- sort(runif(500, 0, 10))
+beta <- runif(5, -1, 1)
+eta <- cbind(1, poly(x, 4)) %*% beta
+y <- exp(eta + rnorm(500, 0, 0.1))
+mu <- exp(eta + 0.1^2/2)
+dummyData <- data.frame(x=x, mu=mu, y=y, eta=eta)
+Store(dummyData)
+ls()
+Ls()
+@
+\newslide
+Good:
+<<c02>>=
+library(SOAR)
+rm(list = ls())
+set.seed(1234)
+dummyData <- within(data.frame(x = sort(runif(500, 0, 10))), {
+  beta <- runif(5, -1, 1)
+  eta <- cbind(1, poly(x, 4)) %*% beta
+  y <- exp(eta + rnorm(500, 0, 0.1))
+  mu <- exp(eta + 0.1^2/2)
+  rm(beta)
+})
+Store(dummyData)
+ls()
+head(dummyData, 2)
+@
+\newslide
+
+
+\begin{figure}
+  \setkeys{Gin}{height=0.8\textheight,keepaspectratio=TRUE}
+
+    \centering
+
+<<c03,fig=true>>=
+plot(y ~ x, dummyData, pch=20, col="red")
+lines(mu ~ x, dummyData, col="blue")
+lines(exp(eta) ~ x, dummyData, col="darkgreen", lty="dashed")
+@
+  \end{figure}
+
+
+\newslide
+
+\subsection{Do not use \rcode{attach()}}
+\label{sec:do-not-use}
+
+\begin{itemize}
+\item Visibility is key to ensuring \R gets the right object.
+\end{itemize}
+Bad:
+<<c04>>=
+attach(dummyData)
+beta <- coef(lm(eta ~ poly(x, 4)))    ## OK so far
+LModel <- lm(log(y) ~ poly(x, 4))     ## object incomplete
+rbind(beta = beta, beta_hat = coef(LModel))
+@
+The object \rcode{LModel} relies on the context for its meaning.
+From where does the data come?
+
+\newslide
+These are \emph{much} worse.  Meaning unclear and prediction impossible.
+
+<<c06>>=
+rough_1 <- lm(log(dummyData$y) ~ poly(dummyData$x, 4))    ## BAD!
+rough_2 <- lm(log(dummyData[,3]) ~ poly(dummyData[,1],4)) ## Horrible!
+@
+
+Good:
+<<c05>>=
+beta <- with(dummyData,
+             qr.coef(qr(cbind(1, poly(x, 4))), eta))
+LModel <- lm(log(y) ~ poly(x, 4), dummyData)
+rbind(beta = as.vector(beta), beta_hat = coef(LModel))
+@
+The object \rcode{LModel} now has information on where the data comes
+from.
+
+\newslide
+Keep an eye on the search path as you work and keep it tidy:
+
+<<c07>>=
+Search()  ## From the SOAR package - enhanced
+detach("dummyData")
+@
+
+\newslide
+
+\subsection{Working protocols}
+\label{sec:work-with-scripts}
+
+\begin{itemize}
+\item Find a front-end to \R with which you feel comfortable.  None is
+  ideal (as yet).  The following two are cross-platform.
+  \begin{itemize}
+  \item \rfile{Rstudio} is probably best for beginner;
+  \item \rfile{Emacs + ESS} has a very steep learning curve;
+  \end{itemize}
+\item Establish your primary data sources early.
+\item \emph{Use scripts!}  This is very important.
+\item \emph{Do not use absolute file names in scripts!}  Your file
+  names should be relative to the working directory.
+\item Establish, via scripts, a clear path from your primary data
+  sources to \R, and be prepared for changes.
+\item Use \rfile{SOAR} (or equivalent) to hold objects over
+  temporarily from one session to the next, but \emph{do not} rely on
+  the saved object versions.
+\item Keep your global environment clean and your saved
+  \rfile{.RData} file \emph{small}.  This will make startup quicker
+  and keep your memory size in check.
+
+\end{itemize}
+
+A final look at the dummy example:
+<<c08>>=
+ci <- confint(LModel)
+data.frame(ci, beta = beta,
+           OK = ifelse(ci[, 1] < beta & beta < ci[,2], "yes", "no"),
+           check.names = FALSE)
+@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\section{Using \R: some familiar concepts}
+\label{sec:using-r}
+\begin{itemize}
+\item \R is a \emph{language} for \emph{manipulating} \emph{objects}.
+\item In \R, \emph{everything} is an object and \emph{every object}
+  has a \emph{class}.
+\item The \R evaluator is (recursively) given an object manipulation
+  task (function call) and \emph{names} of objects to use.
+\item Where objects are located is governed by the \emph{scoping}
+  rules, which ultimately lead to the global environment and
+  \emph{search path}.
+\item Generic manipulations (\rcode{print}, \rcode{plot},
+  \rcode{summary}, \&c) have their detailed operation determined by
+  the \emph{class} of the objects on which they act.
+
+\end{itemize}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\newslide
+% \clearpage
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\nocite{venables02:_moder_applied_statis_s}
+\bibliography{refs}
+
+\newslide
+\phantomsection
+\addcontentsline{toc}{section}{Session information}
+\section*{Session information}
+\label{sec:sessinfo}
+
+
+<<echo=FALSE,results=tex>>=
+toLatex(sessionInfo())
+graphics.off()
+@ %def
+
+
+
+\end{slide}
+
+\end{document}
+

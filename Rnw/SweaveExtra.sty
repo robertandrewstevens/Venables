@@ -1,0 +1,62 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{SweaveExtra}{}
+
+\RequirePackage{booktabs}
+
+\RequirePackage{Rcolors}
+
+% \RequirePackage{color}
+% \definecolor{darkred}{rgb}{0.545,0,0}
+% \definecolor{midnightblue}{rgb}{0.098,0.098,0.439}
+% \definecolor{darkgreen}{rgb}{0,0.3921569,0}
+
+\RequirePackage{framed}
+
+\RequirePackage{Sweave}
+\DefineVerbatimEnvironment{Sinput}{Verbatim}%
+{fontshape=sl,formatcom=\color{darkred}}
+
+\DefineVerbatimEnvironment{Soutput}{Verbatim}%
+{formatcom=\color{navy}}
+
+\DefineVerbatimEnvironment{Scode}{Verbatim}%
+{fontshape=sl,formatcom=\color{navy}}
+
+\fvset{listparameters={\setlength{\topsep}{0pt}}}
+
+\renewenvironment{Schunk}{\vspace{\topsep}%
+%%% \definecolor{shadecolor}{rgb}{0.9568627,0.9882353,0.9960784}%
+\definecolor{shadecolor}{rgb}{0.97,0.97,0.97}%
+\begin{snugshade}\footnotesize\centering}%
+{\end{snugshade}\vspace{\topsep}}
+
+\RequirePackage{tikz}  %% for tikzDevice pictures
+
+
+\newcommand{\rcode}[1]{{\color{red}{\sl\texttt{#1}}}}
+\newcommand{\rfile}[1]{{\color{blue}{\texttt{#1}}}}
+
+
+%%% \definecolor{shadecolor}{rgb}{0.9490196,0.909804,0.9490196} %%
+%%% pale thistle(purplish)
+
+%%% \definecolor{shadecolor}{rgb}{0.9803922,0.9333333,0.8509804} %%
+%%% pale wheat (yellowish)
+
+%%% \definecolor{shadecolor}{rgb}{0.9843137,0.8666667,0.8666667} %%
+%%% pale brown (ish)
+
+%%% \definecolor{shadecolor}{rgb}{0.9686275,0.9254902,0.8156863} %%
+%%% pale goldenrod (ish)
+
+%%% \definecolor{shadecolor}{rgb}{0.9568627,0.9882353,0.9960784} %%
+%%% pale sky blue
+
+%%% \definecolor{shadecolor}{rgb}{0.9607843,0.8705882,0.7019608} %%
+%%% wheat with transparency 1/3
+
+%%% \definecolor{shadecolor}{rgb}{0.9215686,0.9764706,0.9921569} %%
+%%% skyblue with logistic adjustment 7/3
+
+%%% \definecolor{shadecolor}{rgb}{0.9333333,0.9333333,0.9333333} %%
+%%% shades of grey just to confuse the issue

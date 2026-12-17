@@ -1,0 +1,444 @@
+\documentclass{seminar}
+
+\usepackage{Sweave}
+\usepackage{SweaveExtra}
+\usepackage{Rlogo}
+\usepackage{Rcolors}
+
+\usepackage{SeminarExtra}
+\usepackage{op}
+
+\title{\huge \Rlogo Workshop\\[10pt]
+  \Huge \red{Session 5: Tree Models\\[10pt] and their Allies}}
+
+\author{Bill Venables, CSIRO, Australia}
+\date{{\color{red}\Large {\it UseR! 2012}}\\
+      Nashville\\
+      11 June, 2012}
+
+\SweaveOpts{prefix.string=Fig/05,keep.source=TRUE}
+\SweaveOpts{strip.white=all,png=TRUE,pdf=FALSE,eps=FALSE}
+
+\usepackage{natbib}
+\bibliographystyle{chicago}
+
+\begin{document}
+
+\setkeys{Gin}{height=0.9\textheight,keepaspectratio=TRUE}
+
+
+\begin{slide}
+\slidepagestyle{empty}
+
+
+  {\color{darkgreen}\maketitle}
+\end{slide}
+
+\begin{slide}
+\slidepagestyle{plain}
+\setcounter{slide}{1}
+
+
+<<c0,echo=FALSE>>=
+suppressPackageStartupMessages(require(SOAR))
+options(width=75)
+graphics.off()
+pdf(file="Fig/05_All.pdf", onefile=TRUE)
+if(length(ls() > 0)) Store(ls())
+options(continue="  ",
+        SweaveHooks = list(fig = function() par(las = 1, xpd = NA,
+        family = "mono")))
+## Sys.setenv(R_LOCAL_CACHE=".R_Store")
+Attach()
+@ %def
+
+\tableofcontents
+
+\newslide
+
+\section{Trees and forests}
+\label{sec:trees-forests}
+
+\begin{itemize}
+\item A technique that developed in machine learning and now widely
+  used in data mining.
+\item The model uses \emph{recursive partitioning} of the data and is
+  a greedy algorithm.
+\item The two main types of tree models are
+  \begin{itemize}
+  \item \emph{\textbf{Regression trees}} --- response is a continuous
+    variable and fitting uses a least squares
+    criterion,
+  \item \textbf{\emph{Classification trees}} --- response is a factor
+    variable and fiting uses an entropy (multinomial
+    likelihood) criterion.
+  \end{itemize}
+
+\newslide
+
+\item Model fitting is easy.  Inference poses more of a dilemma.
+\item The tree structure is very unstable.  \emph{boosting} and
+  \emph{bagging} (random forests) can be useful ways around this.
+\item Two pacakges for tree models: \rfile{rpart} (which is part of \R
+  itself) and the older \rfile{tree}, \citep{ripley.12}, which has an
+  \Splus flavour and a few advantages for teaching.
+
+  Use \rfile{rpart} in practice.
+
+\end{itemize}
+
+\newslide
+
+\textcolor{darkgreen}{\subsection{A trivial example}}
+\label{sec:janka}
+
+The \rfile{janka} data: a regression tree.
+<<janka,fig=TRUE>>=
+if(require(tree)) {
+  janka.tm <- tree(Hardness ~ Density, janka)
+  plot(janka.tm); text(janka.tm)
+}
+@ %def
+\setkeys{Gin}{width=0.5\textwidth,keepaspectratio=TRUE}
+
+
+\newslide
+
+@
+<<fig=TRUE>>=
+if(require(tree)) {
+  partition.tree(janka.tm)
+  points(Hardness ~ Density, janka, col = "brown")
+}
+@ %def
+
+
+\newslide
+
+@
+<<fig=TRUE>>=
+require(rpart)
+janka.rm <- rpart(Hardness ~ Density, janka,
+   control = rpart.control(cp = 0.001, minsize = 3))
+plot(janka.rm); text(janka.rm, xpd = NA)
+@ %def
+
+
+\newslide
+Trees need to be pruned for signal/noise improvement.
+@
+<<fig=TRUE>>=
+plotcp(janka.rm)
+@ %def
+
+
+\newslide
+The function(s) \rcode{oneSERule} are ours (see later).
+@
+<<fig=TRUE>>=
+janka.rmp <- prune(janka.rm, cp = oneSERule(janka.rm))
+plot(janka.rmp); text(janka.rmp)
+@ %def
+
+
+\newslide
+\setkeys{Gin}{width=0.8\textwidth,keepaspectratio=TRUE}
+
+\section{Do you want a credit card?}
+\label{sec:do-you-want}
+
+Our main example comes from a credit card marketing project in
+Zurich.  (i.e. the dark side).
+\begin{itemize}
+\item Response: binary variable \rcode{credit.card.owner}
+\item Candidate predictors: banking behaviour and personal variables
+  made on banking customers.
+\item Problem: build a predictive model for credit card ownership.
+\item Strategies: Trees, bagged trees, random forests, glms.
+\end{itemize}
+The data set is \rfile{creditCards}.
+<<t1>>=
+data(creditCards)
+dim(creditCards)
+Store(creditCards)
+@
+
+\newslide
+
+\subsection{Training and test groups}
+\label{sec:training-test-groups}
+
+As an illustrative devide, we split the data into a \emph{training}
+and a \emph{test} group.
+<<t2>>=
+set.seed(1234)
+nCC <- nrow(creditCards)
+train <- sample(nCC, 1000)
+CCTrain <- creditCards[train, ]
+CCTest <- creditCards[-train, ]
+Store(CCTrain, CCTest)  ## for safe keeping
+@
+
+\subsection{An initial tree model}
+\label{sec:an-initial-tree}
+
+<<t3,fig=true>>=
+library(rpart)
+CCTree <- rpart(credit.card.owner ~ ., CCTrain)
+plot(CCTree)
+text(CCTree)
+Store(CCTree)
+@
+
+Now check for the need to prune:
+<<t4,fig=true>>=
+plotcp(CCTree)
+@
+
+Pruning is suggested by the "one standard error" rule.  Get the pruned tree:
+<<t5,fig=true>>=
+CCPTree <- prune(CCTree, cp = oneSERule(CCTree))
+plot(CCPTree)
+text(CCPTree)
+Store(CCPTree)
+@
+
+\newslide
+The "one standard error rule" function(s) are listed here for
+completeness.  The coding details are not of importantce.
+<<oneSE>>=
+oneSERule <- function (tree, f, ...)
+UseMethod("oneSERule")
+
+oneSERule.rpart <- function (tree, f = 1, ...) {
+    cp <- data.frame(tree$cptable)    #$
+    imin <- with(cp, which(xerror == min(xerror))[1])
+    with(cp, CP[which(xerror <= xerror[imin] + f * xstd[imin])[1]])
+}
+Store(oneSERule, oneSERule.rpart)  ## to make available later
+@
+\newslide
+
+\subsection{Simple bagging}
+\label{sec:simple-bagging}
+
+``Bootstrap aggregation'' --- invented by Leo Breimann as a device to
+stabilise tree methods and improve their predictive capacity.
+Very much a ``black box'' technique.
+\begin{itemize}
+\item Grow a forrest of trees using bootstrap samples of the training data.
+\item For predictions average over the forrest:
+  \begin{itemize}
+  \item For classification trees, take a majority vote,
+  \item For regression trees, take an average.
+  \end{itemize}
+\end{itemize}
+
+`Random forests', \citep{liaw02:_class_regres}, is an of bagging with
+extra protocols imposed.
+
+\newslide
+
+Consider bagging ``by hand''.
+
+<<tbag>>=
+bagRpart <- local({
+  bsample <- function(dataFrame) # bootstrap sampling
+    dataFrame[sample(nrow(dataFrame), rep = TRUE),  ]
+  function(object, data = eval.parent(object$call$data),
+           nBags=200, type = c("standard", "bayesian"), ...) {
+    type <- match.arg(type)
+    bagsFull <- vector("list", nBags)
+    if(type == "standard") {
+      for(j in 1:nBags)
+          bagsFull[[j]] <- update(object, data = bsample(data))
+      } else {
+        nCases <- nrow(data)
+        for(j in 1:nBags)
+            bagsFull[[j]] <- update(object, weights = rexp(nCases))
+        }
+    class(bagsFull) <- "bagRpart"
+    bagsFull
+  }
+})
+
+## a prediction method for the objects (somewhat tricky!)
+predict.bagRpart <- function(object, newdata, ...) {
+  X <- sapply(object, predict, newdata = newdata, type = "class")
+  candidates <- levels(predict(object[[1]], type = "class"))
+  X <- t(apply(X, 1, function(r) table(factor(r, levels = candidates))))
+  factor(candidates[max.col(X)], levels = candidates)
+}
+Store(bagRpart, predict.bagRpart)
+@
+\newslide
+
+Now for an object or two:
+<<tbag2>>=
+if(!exists("CCSBag")) {
+  set.seed(4321)
+  Obj <- update(CCTree, cp = 0.005, minsplit = 9)  ## expand the tree
+  CCSBag <- bagRpart(Obj, nBags = 100)
+  CCBBag <- bagRpart(Obj, nBags = 100, type = "bayes")
+  rm(Obj)
+  Store(CCSBag, CCBBag)
+}
+@
+
+\newslide
+\subsection{The actual random forest}
+\label{sec:actual-random-forest}
+
+The random forest package, \citep{liaw02:_class_regres}, implements
+this technology, and more, automatically.  The number of trees is set
+to 500 by default.  How many times does each observation get sampled
+if we restrict it to 100 trees?
+
+<<trf1>>=
+n <- nrow(CCTest)
+X <- replicate(100,
+       table(factor(sample(n, rep=TRUE), levels = 1:n)))
+(lims <- range(rowSums(X > 0)))
+rm(n, X)
+@
+So in this simulation the cases were sampled between \Sexpr{lims[1]}
+and \Sexpr{lims[2]} times.  This seems about enough.
+
+\newslide
+We now fit the random forest.
+
+<<trf2>>=
+suppressPackageStartupMessages(library(randomForest))
+(CCRf <- randomForest(credit.card.owner ~ ., CCTrain, ntree = 100))
+Store(CCRf)
+@
+\newslide
+
+One nice by-product is variable importances.
+<<trf3,fig=true>>=
+v <- varImpPlot(CCRf)  ## causes a plot
+v <- sort(drop(v), decreasing = TRUE)
+v[1:6]
+bestFew <- setdiff(names(v)[1:20], "current.profession")  ## used later
+@
+\newslide
+
+\subsection{Parametric models}
+\label{sec:parametric-models}
+
+Tree models and random forests are natural competitors to the standard
+parametric models, notably GLMs.  We begin with a naive model based
+only on what appear good variables in the random forest, and then
+consider other modest versions, but automatically produced.
+
+<<g1>>=
+form <- as.formula(paste("credit.card.owner~", paste(bestFew, collapse="+")))
+
+Call <- substitute(glm(FORM, binomial, CCTrain), list(FORM = form))
+CCGlmNaive <- eval(Call)
+Store(CCGlmNaive)
+
+if(!exists("CCGlmAIC")) {
+  upp <- paste("~", paste(setdiff(names(CCTrain), "credit.card.owner"),
+               collapse="+"))
+  upp <- as.formula(upp)
+  start <- glm(credit.card.owner ~ mean.check.credits+gender,
+               binomial, CCTrain)
+  CCGlmAIC <- stepAIC(start, list(upper=upp, low=~1), trace=FALSE)
+  CCGlmBIC <- stepAIC(CCGlmAIC, trace = FALSE, k = log(nrow(CCTrain)))
+  Store(CCGlmAIC, CCGlmBIC)
+  rm(start, upp)
+}
+@
+
+\subsection{The final reckoning}
+\label{sec:final-reckoning}
+
+Now to see how things worked out this time.  First a helper function
+
+<<Class>>=
+Class <- function(object, newdata, ...)
+    UseMethod("Class")
+
+Class.rpart <- function(object, newdata, ...)
+    predict(object, newdata, type = "class")
+
+Class.bagRpart <- function(object, newdata, ...)
+    predict(object, newdata)
+
+Class.randomForest <- predict
+
+Class.glm <- function(object, newdata, ...) {
+  ## only applies for binomial glms and symmetric link fns
+  predict(object,newdata) > 0
+}
+@
+\newslide
+The helper function \rcode{Class} streamlines things a bit:
+
+<<errors>>=
+errorRate <- function(tab) 100*(1 - sum(diag(tab))/sum(tab))
+true <- CCTest$credit.card.owner  #$
+sort(sapply(list(Tree = CCTree,
+                 Pruned = CCPTree,
+                 Bagging = CCSBag,
+                 Bayes = CCBBag,
+                 RandomF = CCRf,
+                 NaiveGLM = CCGlmNaive,
+                 Glm_AIC = CCGlmAIC,
+                 Glm_BIC = CCGlmBIC),
+             function(x) errorRate(table(Class(x, CCTest),
+                                         true))))
+@
+\newslide
+
+\subsection{Some notes on the outcome}
+\label{sec:some-notes-outcome}
+
+\begin{itemize}
+\item Random forests a winner, but not by much ($\approx 1$\%) and the
+  ``hand made'' versions were next in line.  This is not unusual.
+
+  Note that the random forest error rate was very close to the
+  internally estimated ``out of bag'' estimate from the construction
+  process.
+\item The tree models slightly out-performed the parametric models,
+  but again, not by much.
+\item Pruning did not improve the tree model, but automatic
+  construction was about as good as picking variables after some data
+  snooping!  The latter is unusual.
+\end{itemize}
+
+\newslide
+\section{Technical highlights}
+\label{sec:technical-highlights}
+
+\begin{itemize}
+\item Slide ...
+\end{itemize}
+
+\newslide
+% \clearpage
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\nocite{venables02:_moder_applied_statis_s}
+\bibliography{refs}
+
+\newslide
+\phantomsection
+\addcontentsline{toc}{section}{Session information}
+\section*{Session information}
+\label{sec:sessinfo}
+
+
+<<echo=FALSE,results=tex>>=
+toLatex(sessionInfo())
+graphics.off()
+@ %def
+
+
+
+\end{slide}
+
+\end{document}
+
